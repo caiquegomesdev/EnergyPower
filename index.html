@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Energy Power</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+            z-index: 10;
+            max-width: 300px;
+        }
+        
+        #info h2 {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+        }
+        
+        #info p {
+            margin: 5px 0;
+            font-size: 12px;
+        }
+
+        #controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 12px;
+            border-radius: 12px;
+            backdrop-filter: blur(15px);
+            z-index: 10;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .control-btn {
+            background: rgba(102, 126, 234, 0.2);
+            border: 1px solid rgba(102, 126, 234, 0.4);
+            color: white;
+            padding: 8px 14px;
+            margin: 4px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 12px;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .control-btn:hover {
+            background: rgba(102, 126, 234, 0.4);
+            border-color: rgba(102, 126, 234, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .control-btn:active {
+            transform: translateY(0);
+        }
+
+        #stats {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            color: white;
+            font-size: 12px;
+            z-index: 10;
+        }
+
+        .stat-item {
+            margin: 5px 0;
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .stat-value {
+            color: #4ade80;
+            font-weight: bold;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            text-align: center;
+            z-index: 100;
+        }
+        
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid white;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <div class="spinner"></div>
+        <p>Carregando casa corrigida...</p>
+    </div>
+    
+    <div id="info">
+        <h2>☀️ Energy Power </h2>
+        <p>🖱️ <strong>Arrastar:</strong> Rotacionar</p>
+        <p>🔍 <strong>Scroll:</strong> Zoom</p>
+        <p>✨ <strong>Recursos:</strong></p>
+    </div>
+
+    <div id="controls">
+        <button class="control-btn" onclick="toggleDayNight()">🌓 Alternar Dia/Noite</button>
+        <button class="control-btn" onclick="resetCamera()">📷 Resetar Câmera</button>
+        <button class="control-btn" onclick="toggleStats()">📊 Estatísticas</button>
+    </div>
+
+    <div id="stats" style="display: none;">
+        <h3 style="margin: 0 0 10px 0;">⚡ Energia Solar</h3>
+        <div class="stat-item">
+            <span>Painéis:</span>
+            <span class="stat-value">6 unidades</span>
+        </div>
+        <div class="stat-item">
+            <span>Potência:</span>
+            <span class="stat-value">2.4 kW</span>
+        </div>
+        <div class="stat-item">
+            <span>Geração/mês:</span>
+            <span class="stat-value">~320 kWh</span>
+        </div>
+        <div class="stat-item">
+            <span>Economia:</span>
+            <span class="stat-value">R$ 240/mês</span>
+        </div>
+    </div>
+    
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer;
+        let house, solarPanels = [];
+        let isDayMode = true;
+        let sunLight, moonLight;
+        let windowLights = [];
+        let rotation = { x: 0.3, y: 0.8 };
+        let distance = 55;
+        
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 60, 150);
+            
+            camera = new THREE.PerspectiveCamera(
+                50, 
+                window.innerWidth / window.innerHeight, 
+                0.1, 
+                1000
+            );
+            camera.position.set(35, 18, 35);
+            camera.lookAt(0, 0, 0);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.0;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            
+            addOrbitControls();
+            addAdvancedLighting();
+            createRealisticGround();
+            buildImprovedHouse();
+            createFoodTruck();
+            addImprovedLandscaping();
+            addExtraDetails();
+            
+            document.getElementById('loading').style.display = 'none';
+            
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+        
+        function addOrbitControls() {
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+            
+            renderer.domElement.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+            
+            renderer.domElement.addEventListener('mousemove', (e) => {
+                if (isDragging) {
+                    const deltaX = e.clientX - previousMousePosition.x;
+                    const deltaY = e.clientY - previousMousePosition.y;
+                    
+                    rotation.y += deltaX * 0.005;
+                    rotation.x += deltaY * 0.005;
+                    
+                    rotation.x = Math.max(-Math.PI / 3, Math.min(Math.PI / 2.5, rotation.x));
+                    
+                    updateCamera();
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                }
+            });
+            
+            renderer.domElement.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+            
+            renderer.domElement.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                distance += e.deltaY * 0.05;
+                distance = Math.max(25, Math.min(90, distance));
+                updateCamera();
+            });
+            
+            updateCamera();
+        }
+
+        function updateCamera() {
+            camera.position.x = distance * Math.sin(rotation.y) * Math.cos(rotation.x);
+            camera.position.y = distance * Math.sin(rotation.x) + 8;
+            camera.position.z = distance * Math.cos(rotation.y) * Math.cos(rotation.x);
+            camera.lookAt(0, 3, 0);
+        }
+
+        function resetCamera() {
+            rotation = { x: 0.3, y: 0.8 };
+            distance = 55;
+            updateCamera();
+        }
+
+        function toggleStats() {
+            const stats = document.getElementById('stats');
+            stats.style.display = stats.style.display === 'none' ? 'block' : 'none';
+        }
+        
+        function addAdvancedLighting() {
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            
+            sunLight = new THREE.DirectionalLight(0xfff5e6, 1.2);
+            sunLight.position.set(30, 40, 20);
+            sunLight.castShadow = true;
+            sunLight.shadow.camera.left = -40;
+            sunLight.shadow.camera.right = 40;
+            sunLight.shadow.camera.top = 40;
+            sunLight.shadow.camera.bottom = -40;
+            sunLight.shadow.mapSize.width = 4096;
+            sunLight.shadow.mapSize.height = 4096;
+            sunLight.shadow.bias = -0.0001;
+            scene.add(sunLight);
+            
+            moonLight = new THREE.DirectionalLight(0x4169e1, 0);
+            moonLight.position.set(-30, 40, -20);
+            moonLight.castShadow = true;
+            moonLight.shadow.camera.left = -40;
+            moonLight.shadow.camera.right = 40;
+            moonLight.shadow.camera.top = 40;
+            moonLight.shadow.camera.bottom = -40;
+            moonLight.shadow.mapSize.width = 2048;
+            moonLight.shadow.mapSize.height = 2048;
+            scene.add(moonLight);
+            
+            const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x6b8e23, 0.6);
+            scene.add(hemiLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xb3d9ff, 0.3);
+            fillLight.position.set(-20, 15, -10);
+            scene.add(fillLight);
+        }
+
+        function toggleDayNight() {
+            isDayMode = !isDayMode;
+            
+            if (isDayMode) {
+                scene.background = new THREE.Color(0x87CEEB);
+                scene.fog.color = new THREE.Color(0x87CEEB);
+                sunLight.intensity = 1.2;
+                moonLight.intensity = 0;
+                windowLights.forEach(light => light.intensity = 0);
+            } else {
+                scene.background = new THREE.Color(0x0a0e27);
+                scene.fog.color = new THREE.Color(0x0a0e27);
+                sunLight.intensity = 0;
+                moonLight.intensity = 0.4;
+                windowLights.forEach(light => light.intensity = 2);
+            }
+        }
+        
+        function createRealisticGround() {
+            const grassMaterial = new THREE.MeshStandardMaterial({
+                color: 0x4a7c3a,
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            
+            const grassGroundGeometry = new THREE.PlaneGeometry(120, 120);
+            const grassGround = new THREE.Mesh(grassGroundGeometry, grassMaterial);
+            grassGround.rotation.x = -Math.PI / 2;
+            grassGround.receiveShadow = true;
+            scene.add(grassGround);
+            
+            const pavementMaterial = new THREE.MeshStandardMaterial({
+                color: 0x4A4A4A,
+                roughness: 0.7,
+                metalness: 0.2
+            });
+            
+            const pavedAreaGeometry = new THREE.PlaneGeometry(25, 20);
+            const pavedArea = new THREE.Mesh(pavedAreaGeometry, pavementMaterial);
+            pavedArea.rotation.x = -Math.PI / 2;
+            pavedArea.position.set(0, 0.01, 0);
+            pavedArea.receiveShadow = true;
+            scene.add(pavedArea);
+        }
+        
+        function buildImprovedHouse() {
+            house = new THREE.Group();
+            
+            const mainBodyGeometry = new THREE.BoxGeometry(14, 5, 12);
+            const mainBodyMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xf8f8f8,
+                roughness: 0.7,
+                metalness: 0.1
+            });
+            const mainBody = new THREE.Mesh(mainBodyGeometry, mainBodyMaterial);
+            mainBody.position.set(0, 2.5, 0);
+            mainBody.castShadow = true;
+            mainBody.receiveShadow = true;
+            house.add(mainBody);
+            
+            const garageGeometry = new THREE.BoxGeometry(6, 5, 6);
+            const garageMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xf8f8f8,
+                roughness: 0.7,
+                metalness: 0.1
+            });
+            const garage = new THREE.Mesh(garageGeometry, garageMaterial);
+            garage.position.set(10, 2.5, 0);
+            garage.castShadow = true;
+            garage.receiveShadow = true;
+            house.add(garage);
+            
+            createRealisticGarageDoor();
+            createRealisticWindows();
+            createFrontDoor();
+            createFlatRoof();
+            createInclinedSolarPanels();
+            createWiringSystem();
+            addArchitecturalDetails();
+            
+            scene.add(house);
+        }
+        
+        function createRealisticGarageDoor() {
+            const doorGroup = new THREE.Group();
+            
+            const doorGeometry = new THREE.BoxGeometry(4.8, 4.2, 0.15);
+            const doorMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x7a7a7a,
+                roughness: 0.6,
+                metalness: 0.4
+            });
+            const door = new THREE.Mesh(doorGeometry, doorMaterial);
+            door.position.set(10, 2.1, 3.08);
+            door.castShadow = true;
+            doorGroup.add(door);
+            
+            const panelMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x6a6a6a,
+                roughness: 0.7,
+                metalness: 0.3
+            });
+            
+            for (let i = 0; i < 8; i++) {
+                const panelGeometry = new THREE.BoxGeometry(4.7, 0.5, 0.08);
+                const panel = new THREE.Mesh(panelGeometry, panelMaterial);
+                panel.position.set(10, 0.35 + i * 0.52, 3.16);
+                doorGroup.add(panel);
+            }
+            
+            const handleGeometry = new THREE.CylinderGeometry(0.08, 0.08, 0.4, 16);
+            const handleMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x2a2a2a,
+                roughness: 0.3,
+                metalness: 0.8
+            });
+            const handle = new THREE.Mesh(handleGeometry, handleMaterial);
+            handle.rotation.z = Math.PI / 2;
+            handle.position.set(11.8, 2.2, 3.2);
+            doorGroup.add(handle);
+            
+            house.add(doorGroup);
+        }
+        
+        function createRealisticWindows() {
+            const glassMaterial = new THREE.MeshPhysicalMaterial({ 
+                color: 0x1a1a1a,
+                transparent: true,
+                opacity: 0.6,
+                roughness: 0.05,
+                metalness: 0.1,
+                reflectivity: 0.95,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.1
+            });
+            
+            const frameMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x1a1a1a,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+            
+            // Janela grande (não interfere com a porta)
+            const largeWindowGroup = new THREE.Group();
+            
+            const largeGlassGeometry = new THREE.BoxGeometry(5, 3, 0.08);
+            const largeGlass = new THREE.Mesh(largeGlassGeometry, glassMaterial);
+            largeGlass.position.set(-4.5, 2.5, 6.05);
+            largeWindowGroup.add(largeGlass);
+            
+            // Luz interna
+            const windowLight1 = new THREE.PointLight(0xffd700, 0, 10);
+            windowLight1.position.set(-4.5, 2.5, 5.5);
+            windowLights.push(windowLight1);
+            scene.add(windowLight1);
+            
+            const frameThickness = 0.15;
+            
+            const topFrameGeometry = new THREE.BoxGeometry(5.3, frameThickness, 0.12);
+            const topFrame = new THREE.Mesh(topFrameGeometry, frameMaterial);
+            topFrame.position.set(-4.5, 4.1, 6.06);
+            largeWindowGroup.add(topFrame);
+            
+            const bottomFrame = new THREE.Mesh(topFrameGeometry, frameMaterial);
+            bottomFrame.position.set(-4.5, 0.9, 6.06);
+            largeWindowGroup.add(bottomFrame);
+            
+            const sideFrameGeometry = new THREE.BoxGeometry(frameThickness, 3.3, 0.12);
+            const leftFrame = new THREE.Mesh(sideFrameGeometry, frameMaterial);
+            leftFrame.position.set(-7.1, 2.5, 6.06);
+            largeWindowGroup.add(leftFrame);
+            
+            const rightFrame = new THREE.Mesh(sideFrameGeometry, frameMaterial);
+            rightFrame.position.set(-1.9, 2.5, 6.06);
+            largeWindowGroup.add(rightFrame);
+            
+            house.add(largeWindowGroup);
+            
+            // Janelas pequenas no lado direito (não interferem com a porta)
+            for (let i = 0; i < 2; i++) {
+                const smallWindowGroup = new THREE.Group();
+                
+                const smallGlassGeometry = new THREE.BoxGeometry(1.5, 2, 0.08);
+                const smallGlass = new THREE.Mesh(smallGlassGeometry, glassMaterial);
+                smallGlass.position.set(2 + i * 2.5, 3, 6.05);
+                smallWindowGroup.add(smallGlass);
+                
+                const windowLight = new THREE.PointLight(0xffd700, 0, 8);
+                windowLight.position.set(2 + i * 2.5, 3, 5.5);
+                windowLights.push(windowLight);
+                scene.add(windowLight);
+                
+                const smallFrameGeometry = new THREE.BoxGeometry(1.7, 2.2, 0.12);
+                const smallFrame = new THREE.Mesh(smallFrameGeometry, frameMaterial);
+                smallFrame.position.set(2 + i * 2.5, 3, 6.07);
+                smallWindowGroup.add(smallFrame);
+                
+                house.add(smallWindowGroup);
+            }
+        }
+        
+        function createFrontDoor() {
+            const doorGroup = new THREE.Group();
+            
+            const doorGeometry = new THREE.BoxGeometry(1.2, 2.4, 0.1);
+            const doorMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x8b4513,
+                roughness: 0.5,
+                metalness: 0.2
+            });
+            const door = new THREE.Mesh(doorGeometry, doorMaterial);
+            door.position.set(-1, 1.2, 6.05);
+            door.castShadow = true;
+            doorGroup.add(door);
+            
+            const handleGeometry = new THREE.SphereGeometry(0.06, 16, 16);
+            const handleMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xc0c0c0,
+                roughness: 0.2,
+                metalness: 0.9
+            });
+            const handle = new THREE.Mesh(handleGeometry, handleMaterial);
+            handle.position.set(-0.5, 1.2, 6.11);
+            doorGroup.add(handle);
+            
+            // Luz da entrada
+            const doorLight = new THREE.PointLight(0xffd700, 0, 6);
+            doorLight.position.set(-1, 3, 6.5);
+            windowLights.push(doorLight);
+            scene.add(doorLight);
+            
+            house.add(doorGroup);
+        }
+        
+        function createFlatRoof() {
+            const roofMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0x2a2a2a,
+                roughness: 0.6,
+                metalness: 0.2
+            });
+            
+            // Telhado principal plano
+            const roofGeometry = new THREE.BoxGeometry(16, 0.4, 13);
+            const roof = new THREE.Mesh(roofGeometry, roofMaterial);
+            roof.position.set(0, 5.2, 0);
+            roof.castShadow = true;
+            roof.receiveShadow = true;
+            house.add(roof);
+            
+            // Telhado da garagem
+            const garageRoofGeometry = new THREE.BoxGeometry(7, 0.4, 7);
+            const garageRoof = new THREE.Mesh(garageRoofGeometry, roofMaterial);
+            garageRoof.position.set(10, 5.2, 0);
+            garageRoof.castShadow = true;
+            house.add(garageRoof);
+        }
+        
+        function createInclinedSolarPanels() {
+            const panelMaterial = new THREE.MeshPhysicalMaterial({ 
+                color: 0x0d1b2a,
+                roughness: 0.2,
+                metalness: 0.5,
+                clearcoat: 0.8,
+                clearcoatRoughness: 0.2,
+                reflectivity: 0.6
+            });
+            
+            const supportMaterial = new THREE.MeshStandardMaterial({
+                color: 0x4a4a4a,
+                roughness: 0.6,
+                metalness: 0.7
+            });
+            
+            for (let row = 0; row < 2; row++) {
+                for (let col = 0; col < 3; col++) {
+                    const panelGroup = new THREE.Group();
+                    
+                    const panelGeometry = new THREE.BoxGeometry(2.9, 0.12, 2.9);
+                    const panel = new THREE.Mesh(panelGeometry, panelMaterial);
+                    panelGroup.add(panel);
+                    
+                    const frameMaterial = new THREE.MeshStandardMaterial({ 
+                        color: 0x1a1a1a,
+                        roughness: 0.3,
+                        metalness: 0.8
+                    });
+                    
+                    const frameThickness = 0.08;
+                    const frameDepth = 0.14;
+                    
+                    const topFrameGeometry = new THREE.BoxGeometry(2.9, frameDepth, frameThickness);
+                    const topFrame = new THREE.Mesh(topFrameGeometry, frameMaterial);
+                    topFrame.position.set(0, 0, 1.45);
+                    panelGroup.add(topFrame);
+                    
+                    const bottomFrame = topFrame.clone();
+                    bottomFrame.position.set(0, 0, -1.45);
+                    panelGroup.add(bottomFrame);
+                    
+                    const leftFrameGeometry = new THREE.BoxGeometry(frameThickness, frameDepth, 2.9);
+                    const leftFrame = new THREE.Mesh(leftFrameGeometry, frameMaterial);
+                    leftFrame.position.set(-1.45, 0, 0);
+                    panelGroup.add(leftFrame);
+                    
+                    const rightFrame = leftFrame.clone();
+                    rightFrame.position.set(1.45, 0, 0);
+                    panelGroup.add(rightFrame);
+                    
+                    const cellMaterial = new THREE.MeshPhysicalMaterial({ 
+                        color: 0x0a0f14,
+                        roughness: 0.1,
+                        metalness: 0.7,
+                        clearcoat: 1.0
+                    });
+                    
+                    for (let cx = 0; cx < 6; cx++) {
+                        for (let cy = 0; cy < 6; cy++) {
+                            const cellGeometry = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+                            const cell = new THREE.Mesh(cellGeometry, cellMaterial);
+                            cell.position.set(
+                                -1.25 + cx * 0.48,
+                                0.09,
+                                -1.25 + cy * 0.48
+                            );
+                            panelGroup.add(cell);
+                        }
+                    }
+                    
+                    const supportGeometry = new THREE.BoxGeometry(0.1, 0.3, 2.9);
+                    const support1 = new THREE.Mesh(supportGeometry, supportMaterial);
+                    support1.position.set(-1, -0.2, 0);
+                    panelGroup.add(support1);
+                    
+                    const support2 = support1.clone();
+                    support2.position.set(1, -0.2, 0);
+                    panelGroup.add(support2);
+                    
+                    panelGroup.rotation.x = -Math.PI / 9;
+                    
+                    panelGroup.position.set(
+                        -3.1 + col * 3.1,
+                        5.8,
+                        -1.55 + row * 3.1
+                    );
+                    panelGroup.castShadow = true;
+                    
+                    house.add(panelGroup);
+                    solarPanels.push(panelGroup);
+                }
+            }
+        }
+
+        function createWiringSystem() {
+            const wireMaterial = new THREE.MeshStandardMaterial({
+                color: 0x1a1a1a,
+                roughness: 0.6,
+                metalness: 0.3
+            });
+            
+            // Quadro de comando moderno e detalhado na parede
+            const controlBoxGroup = new THREE.Group();
+            
+            // Caixa principal
+            const mainBoxGeometry = new THREE.BoxGeometry(1, 1.4, 0.2);
+            const mainBoxMaterial = new THREE.MeshStandardMaterial({
+                color: 0x34495e,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+            const mainBox = new THREE.Mesh(mainBoxGeometry, mainBoxMaterial);
+            controlBoxGroup.add(mainBox);
+            
+            // Borda metálica
+            const borderGeometry = new THREE.BoxGeometry(1.05, 1.45, 0.18);
+            const borderMaterial = new THREE.MeshStandardMaterial({
+                color: 0x7f8c8d,
+                roughness: 0.3,
+                metalness: 0.8
+            });
+            const border = new THREE.Mesh(borderGeometry, borderMaterial);
+            border.position.z = -0.01;
+            controlBoxGroup.add(border);
+            
+            // Display LCD grande
+            const displayGeometry = new THREE.BoxGeometry(0.8, 0.5, 0.03);
+            const displayMaterial = new THREE.MeshStandardMaterial({
+                color: 0x000000,
+                emissive: 0x00ff88,
+                emissiveIntensity: 0.6,
+                roughness: 0.1,
+                metalness: 0.3
+            });
+            const display = new THREE.Mesh(displayGeometry, displayMaterial);
+            display.position.set(0, 0.35, 0.11);
+            controlBoxGroup.add(display);
+            
+            // Texto do display (simulado com planos)
+            const textGeometry = new THREE.PlaneGeometry(0.7, 0.15);
+            const textMaterial = new THREE.MeshBasicMaterial({
+                color: 0x00ff88,
+                transparent: true,
+                opacity: 0.8
+            });
+            const textDisplay = new THREE.Mesh(textGeometry, textMaterial);
+            textDisplay.position.set(0, 0.4, 0.13);
+            controlBoxGroup.add(textDisplay);
+            
+            // Indicadores LED
+            const ledColors = [0xff0000, 0x00ff00, 0x0088ff];
+            for (let i = 0; i < 3; i++) {
+                const ledGeometry = new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16);
+                const ledMaterial = new THREE.MeshStandardMaterial({
+                    color: ledColors[i],
+                    emissive: ledColors[i],
+                    emissiveIntensity: 0.5,
+                    roughness: 0.2,
+                    metalness: 0.8
+                });
+                const led = new THREE.Mesh(ledGeometry, ledMaterial);
+                led.rotation.x = Math.PI / 2;
+                led.position.set(-0.25 + i * 0.25, 0, 0.12);
+                controlBoxGroup.add(led);
+            }
+            
+            // Botões de controle
+            for (let i = 0; i < 4; i++) {
+                const buttonGeometry = new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16);
+                const buttonMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x2c3e50,
+                    roughness: 0.3,
+                    metalness: 0.7
+                });
+                const button = new THREE.Mesh(buttonGeometry, buttonMaterial);
+                button.rotation.x = Math.PI / 2;
+                button.position.set(-0.3 + i * 0.2, -0.25, 0.11);
+                controlBoxGroup.add(button);
+            }
+            
+            // Conectores de entrada
+            for (let i = 0; i < 6; i++) {
+                const connectorGeometry = new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8);
+                const connectorMaterial = new THREE.MeshStandardMaterial({
+                    color: 0xc0c0c0,
+                    roughness: 0.2,
+                    metalness: 0.9
+                });
+                const connector = new THREE.Mesh(connectorGeometry, connectorMaterial);
+                connector.rotation.x = Math.PI / 2;
+                connector.position.set(-0.375 + i * 0.15, -0.55, 0.11);
+                controlBoxGroup.add(connector);
+            }
+            
+            // Etiqueta
+            const labelGeometry = new THREE.PlaneGeometry(0.6, 0.15);
+            const labelMaterial = new THREE.MeshStandardMaterial({
+                color: 0xf39c12,
+                roughness: 0.6
+            });
+            const label = new THREE.Mesh(labelGeometry, labelMaterial);
+            label.position.set(0, -0.6, 0.11);
+            controlBoxGroup.add(label);
+            
+            // Posicionar o quadro acoplado na parede lateral da garagem
+            controlBoxGroup.position.set(13.11, 3, 2.5);
+            controlBoxGroup.rotation.y = -Math.PI / 2;
+            controlBoxGroup.castShadow = true;
+            house.add(controlBoxGroup);
+            
+            // Fiações organizadas acima das janelas
+            solarPanels.forEach((panel, index) => {
+                const panelPos = panel.position.clone();
+                panelPos.y = 5.4;
+                
+                // 1. Do painel até a borda do teto
+                const toRoofEdge = new THREE.Vector3(panelPos.x, 5.4, 6.5);
+                createWireSegment(panelPos, toRoofEdge, wireMaterial);
+                
+                // 2. Da borda do teto descendo pela parede (ACIMA DAS JANELAS)
+                const downWall = new THREE.Vector3(panelPos.x, 4.5, 6.08);
+                createWireSegment(toRoofEdge, downWall, wireMaterial);
+                
+                // 3. Horizontalmente pela parede acima das janelas
+                const alongWall = new THREE.Vector3(7, 4.5, 6.08);
+                createWireSegment(downWall, alongWall, wireMaterial);
+                
+                // 4. Virar para a lateral
+                const toCorner = new THREE.Vector3(7, 4.5, 3);
+                createWireSegment(alongWall, toCorner, wireMaterial);
+                
+                // 5. Pela parede lateral até a garagem
+                const toGarage = new THREE.Vector3(13, 4.5, 2.5);
+                createWireSegment(toCorner, toGarage, wireMaterial);
+                
+                // 6. Descendo até o quadro de comando
+                const toControlBox = new THREE.Vector3(13.05, 3, 2.5);
+                createWireSegment(toGarage, toControlBox, wireMaterial);
+            });
+        }
+
+        function createWireSegment(start, end, material) {
+            const distance = start.distanceTo(end);
+            const wireGeometry = new THREE.CylinderGeometry(0.02, 0.02, distance, 8);
+            const wire = new THREE.Mesh(wireGeometry, material);
+            
+            wire.position.copy(start).add(end).multiplyScalar(0.5);
+            
+            const direction = new THREE.Vector3().subVectors(end, start);
+            const axis = new THREE.Vector3(0, 1, 0);
+            wire.quaternion.setFromUnitVectors(axis, direction.normalize());
+            
+            wire.castShadow = true;
+            house.add(wire);
+        }
+        
+        function addArchitecturalDetails() {
+            const pillarGeometry = new THREE.BoxGeometry(0.4, 5, 0.4);
+            const pillarMaterial = new THREE.MeshStandardMaterial({ 
+                color: 0xd0d0d0,
+                roughness: 0.7
+            });
+            const pillar = new THREE.Mesh(pillarGeometry, pillarMaterial);
+            pillar.position.set(0.5, 2.5, 6.3);
+            pillar.castShadow = true;
+            house.add(pillar);
+
+            const mailboxGroup = new THREE.Group();
+            const mailboxBody = new THREE.Mesh(
+                new THREE.BoxGeometry(0.4, 0.5, 0.3),
+                new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 })
+            );
+            mailboxBody.position.y = 1;
+            mailboxGroup.add(mailboxBody);
+            
+            const mailboxPost = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.05, 0.05, 1, 8),
+                new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 })
+            );
+            mailboxPost.position.y = 0.5;
+            mailboxGroup.add(mailboxPost);
+            
+            mailboxGroup.position.set(-8, 0, 10);
+            mailboxGroup.castShadow = true;
+            scene.add(mailboxGroup);
+        }
+
+        function addExtraDetails() {
+            const acUnit = new THREE.Mesh(
+                new THREE.BoxGeometry(0.8, 0.6, 0.4),
+                new THREE.MeshStandardMaterial({ 
+                    color: 0xe0e0e0,
+                    roughness: 0.6 
+                })
+            );
+            acUnit.position.set(-6, 1.5, 6.2);
+            acUnit.castShadow = true;
+            house.add(acUnit);
+
+            const lampPost = new THREE.Group();
+            const lampPole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08, 0.08, 3, 8),
+                new THREE.MeshStandardMaterial({ 
+                    color: 0x1a1a1a,
+                    roughness: 0.4,
+                    metalness: 0.6 
+                })
+            );
+            lampPole.position.y = 1.5;
+            lampPost.add(lampPole);
+            
+            const lampHead = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.25, 0.3, 0.4, 8),
+                new THREE.MeshStandardMaterial({ 
+                    color: 0x2a2a2a,
+                    roughness: 0.5 
+                })
+            );
+            lampHead.position.y = 3.2;
+            lampPost.add(lampHead);
+            
+            const lampLight = new THREE.PointLight(0xffd700, 0, 15);
+            lampLight.position.y = 3;
+            lampPost.add(lampLight);
+            windowLights.push(lampLight);
+            
+            lampPost.position.set(-10, 0, 8);
+            lampPost.castShadow = true;
+            scene.add(lampPost);
+        }
+
+        function createFoodTruck() {
+            const foodTruck = new THREE.Group();
+            
+            // Cores realistas
+            const bodyMaterial = new THREE.MeshStandardMaterial({
+                color: 0xe74c3c,
+                roughness: 0.2,
+                metalness: 0.8
+            });
+            
+            const whiteMaterial = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.3,
+                metalness: 0.7
+            });
+            
+            const chromeMaterial = new THREE.MeshStandardMaterial({
+                color: 0xd0d0d0,
+                roughness: 0.05,
+                metalness: 0.95
+            });
+            
+            const glassMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0x333333,
+                transparent: true,
+                opacity: 0.3,
+                roughness: 0.05,
+                metalness: 0.1,
+                reflectivity: 0.9
+            });
+            
+            // Cabine do motorista
+            const cabinGeometry = new THREE.BoxGeometry(1.8, 2, 2);
+            const cabin = new THREE.Mesh(cabinGeometry, bodyMaterial);
+            cabin.position.set(-2.2, 1.3, 0);
+            cabin.castShadow = true;
+            foodTruck.add(cabin);
+            
+            // Teto arredondado da cabine
+            const cabinRoofGeometry = new THREE.BoxGeometry(1.8, 0.3, 2);
+            const cabinRoof = new THREE.Mesh(cabinRoofGeometry, bodyMaterial);
+            cabinRoof.position.set(-2.2, 2.45, 0);
+            foodTruck.add(cabinRoof);
+            
+            // Para-brisa
+            const windshieldGeometry = new THREE.BoxGeometry(1.7, 1.2, 0.1);
+            const windshield = new THREE.Mesh(windshieldGeometry, glassMaterial);
+            windshield.position.set(-1.4, 1.6, 0);
+            windshield.rotation.y = Math.PI / 2;
+            foodTruck.add(windshield);
+            
+            // Janelas laterais da cabine
+            const sideWindowGeometry = new THREE.BoxGeometry(0.8, 0.8, 0.1);
+            const leftWindow = new THREE.Mesh(sideWindowGeometry, glassMaterial);
+            leftWindow.position.set(-2.2, 1.5, 1.01);
+            foodTruck.add(leftWindow);
+            
+            const rightWindow = leftWindow.clone();
+            rightWindow.position.z = -1.01;
+            foodTruck.add(rightWindow);
+            
+            // Capô do motor
+            const hoodGeometry = new THREE.BoxGeometry(0.6, 0.4, 1.8);
+            const hood = new THREE.Mesh(hoodGeometry, bodyMaterial);
+            hood.position.set(-3.3, 1, 0);
+            hood.castShadow = true;
+            foodTruck.add(hood);
+            
+            // Grade frontal
+            const grilleGeometry = new THREE.BoxGeometry(0.1, 0.5, 1.4);
+            const grille = new THREE.Mesh(grilleGeometry, chromeMaterial);
+            grille.position.set(-3.6, 0.8, 0);
+            foodTruck.add(grille);
+            
+            // Faróis
+            const headlightGeometry = new THREE.CylinderGeometry(0.15, 0.15, 0.2, 16);
+            const headlightMaterial = new THREE.MeshStandardMaterial({
+                color: 0xffffe0,
+                emissive: 0xffffe0,
+                emissiveIntensity: 0.3,
+                roughness: 0.1,
+                metalness: 0.8
+            });
+            
+            const leftHeadlight = new THREE.Mesh(headlightGeometry, headlightMaterial);
+            leftHeadlight.rotation.z = Math.PI / 2;
+            leftHeadlight.position.set(-3.65, 0.9, 0.6);
+            foodTruck.add(leftHeadlight);
+            
+            const rightHeadlight = leftHeadlight.clone();
+            rightHeadlight.position.z = -0.6;
+            foodTruck.add(rightHeadlight);
+            
+            // Carroceria/Baú principal
+            const cargoBodyGeometry = new THREE.BoxGeometry(4, 2.3, 2.2);
+            const cargoBody = new THREE.Mesh(cargoBodyGeometry, whiteMaterial);
+            cargoBody.position.set(0.5, 1.4, 0);
+            cargoBody.castShadow = true;
+            cargoBody.receiveShadow = true;
+            foodTruck.add(cargoBody);
+            
+            // Teto do baú
+            const cargoRoofGeometry = new THREE.BoxGeometry(4, 0.2, 2.3);
+            const cargoRoof = new THREE.Mesh(cargoRoofGeometry, whiteMaterial);
+            cargoRoof.position.set(0.5, 2.65, 0);
+            cargoRoof.castShadow = true;
+            foodTruck.add(cargoRoof);
+            
+            // Janela de atendimento grande
+            const serviceWindowGeometry = new THREE.BoxGeometry(2.5, 1.3, 0.12);
+            const serviceWindow = new THREE.Mesh(serviceWindowGeometry, glassMaterial);
+            serviceWindow.position.set(0.5, 1.5, 1.11);
+            foodTruck.add(serviceWindow);
+            
+            // Moldura da janela
+            const frameGeometry = new THREE.BoxGeometry(2.6, 1.4, 0.08);
+            const frameMaterial = new THREE.MeshStandardMaterial({
+                color: 0x2c3e50,
+                roughness: 0.4,
+                metalness: 0.7
+            });
+            const windowFrame = new THREE.Mesh(frameGeometry, frameMaterial);
+            windowFrame.position.set(0.5, 1.5, 1.13);
+            foodTruck.add(windowFrame);
+            
+            // Balcão de atendimento
+            const counterGeometry = new THREE.BoxGeometry(2.7, 0.12, 0.4);
+            const counterMaterial = new THREE.MeshStandardMaterial({
+                color: 0xd35400,
+                roughness: 0.3,
+                metalness: 0.5
+            });
+            const counter = new THREE.Mesh(counterGeometry, counterMaterial);
+            counter.position.set(0.5, 0.8, 1.3);
+            foodTruck.add(counter);
+            
+            // Toldo/Awning
+            const awningGeometry = new THREE.BoxGeometry(3, 0.05, 1);
+            const awningMaterial = new THREE.MeshStandardMaterial({
+                color: 0xe74c3c,
+                roughness: 0.8
+            });
+            const awning = new THREE.Mesh(awningGeometry, awningMaterial);
+            awning.position.set(0.5, 2.3, 1.6);
+            awning.rotation.x = -Math.PI / 8;
+            foodTruck.add(awning);
+            
+            // Listras no toldo
+            for (let i = 0; i < 6; i++) {
+                const stripeGeometry = new THREE.BoxGeometry(0.45, 0.06, 1.01);
+                const stripeMaterial = new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    roughness: 0.8
+                });
+                const stripe = new THREE.Mesh(stripeGeometry, stripeMaterial);
+                stripe.position.set(-1 + i * 0.5, 2.3, 1.6);
+                stripe.rotation.x = -Math.PI / 8;
+                foodTruck.add(stripe);
+            }
+            
+            // Porta traseira
+            const doorGeometry = new THREE.BoxGeometry(0.12, 1.8, 1);
+            const doorMaterial = new THREE.MeshStandardMaterial({
+                color: 0xecf0f1,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+            const backDoor = new THREE.Mesh(doorGeometry, doorMaterial);
+            backDoor.position.set(2.5, 1.2, -0.6);
+            foodTruck.add(backDoor);
+            
+            // Maçaneta
+            const handleGeometry = new THREE.BoxGeometry(0.15, 0.08, 0.3);
+            const handle = new THREE.Mesh(handleGeometry, chromeMaterial);
+            handle.position.set(2.52, 1.2, -0.5);
+            foodTruck.add(handle);
+            
+            // Rodas realistas (orientadas corretamente)
+            const wheelPositions = [
+                [-2.8, 0.35, -1.1],  // Frente esquerda
+                [-2.8, 0.35, 1.1],   // Frente direita
+                [1.8, 0.35, -1.1],   // Traseira esquerda
+                [1.8, 0.35, 1.1]     // Traseira direita
+            ];
+            
+            wheelPositions.forEach(pos => {
+                // Pneu
+                const tireGeometry = new THREE.CylinderGeometry(0.35, 0.35, 0.3, 24);
+                const tireMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x1a1a1a,
+                    roughness: 0.95
+                });
+                const tire = new THREE.Mesh(tireGeometry, tireMaterial);
+                tire.rotation.z = Math.PI / 2;
+                tire.position.set(pos[0], pos[1], pos[2]);
+                tire.castShadow = true;
+                foodTruck.add(tire);
+                
+                // Roda/Aro
+                const rimGeometry = new THREE.CylinderGeometry(0.22, 0.22, 0.32, 24);
+                const rim = new THREE.Mesh(rimGeometry, chromeMaterial);
+                rim.rotation.z = Math.PI / 2;
+                rim.position.set(pos[0], pos[1], pos[2]);
+                foodTruck.add(rim);
+                
+                // Detalhes do aro (raios)
+                for (let i = 0; i < 5; i++) {
+                    const spokeGeometry = new THREE.BoxGeometry(0.25, 0.04, 0.33);
+                    const spoke = new THREE.Mesh(spokeGeometry, chromeMaterial);
+                    spoke.rotation.z = Math.PI / 2;
+                    spoke.rotation.x = (i * Math.PI * 2) / 5;
+                    spoke.position.set(pos[0], pos[1], pos[2]);
+                    foodTruck.add(spoke);
+                }
+                
+                // Centro da roda
+                const hubGeometry = new THREE.CylinderGeometry(0.08, 0.08, 0.35, 16);
+                const hub = new THREE.Mesh(hubGeometry, chromeMaterial);
+                hub.rotation.z = Math.PI / 2;
+                hub.position.set(pos[0], pos[1], pos[2]);
+                foodTruck.add(hub);
+            });
+            
+            // Retrovisores
+            const mirrorGeometry = new THREE.BoxGeometry(0.15, 0.1, 0.25);
+            const leftMirror = new THREE.Mesh(mirrorGeometry, chromeMaterial);
+            leftMirror.position.set(-1.5, 2, 1.3);
+            foodTruck.add(leftMirror);
+            
+            const rightMirror = leftMirror.clone();
+            rightMirror.position.z = -1.3;
+            foodTruck.add(rightMirror);
+            
+            // Logotipo/Letreiro
+            const signGeometry = new THREE.BoxGeometry(2.8, 0.7, 0.08);
+            const signMaterial = new THREE.MeshStandardMaterial({
+                color: 0xf39c12,
+                roughness: 0.3,
+                emissive: 0xf39c12,
+                emissiveIntensity: 0.2
+            });
+            const sign = new THREE.Mesh(signGeometry, signMaterial);
+            sign.position.set(0.5, 2.8, 1.12);
+            foodTruck.add(sign);
+            
+            // Detalhes cromados laterais
+            const stripGeometry = new THREE.BoxGeometry(3.8, 0.06, 0.04);
+            const chromeStrip1 = new THREE.Mesh(stripGeometry, chromeMaterial);
+            chromeStrip1.position.set(0.5, 0.5, 1.12);
+            foodTruck.add(chromeStrip1);
+            
+            const chromeStrip2 = chromeStrip1.clone();
+            chromeStrip2.position.y = 2.5;
+            foodTruck.add(chromeStrip2);
+            
+            // Para-choque dianteiro
+            const bumperGeometry = new THREE.BoxGeometry(0.2, 0.15, 2);
+            const bumper = new THREE.Mesh(bumperGeometry, chromeMaterial);
+            bumper.position.set(-3.7, 0.4, 0);
+            foodTruck.add(bumper);
+            
+            // Posicionar food truck ao lado e à frente da garagem
+            foodTruck.position.set(16, 0, 6);
+            foodTruck.rotation.y = Math.PI / 6;
+            scene.add(foodTruck);
+        }
+        
+        function addImprovedLandscaping() {
+            createDetailedTree(20, 15, 5, 3);
+            createDetailedTree(-18, 12, 6, 3.5);
+            createDetailedTree(18, -10, 5.5, 3.2);
+            createDetailedTree(-20, -12, 6.5, 3.8);
+            
+            for (let i = 0; i < 15; i++) {
+                const x = (Math.random() - 0.5) * 50;
+                const z = (Math.random() - 0.5) * 50;
+                if (Math.abs(x) > 15 || Math.abs(z) > 12) {
+                    createBush(x, z, 0.4 + Math.random() * 0.4);
+                }
+            }
+        }
+        
+        function createDetailedTree(x, z, height, radius) {
+            const treeGroup = new THREE.Group();
+            
+            const trunkGeometry = new THREE.CylinderGeometry(0.3, 0.5, height, 8);
+            const trunkMaterial = new THREE.MeshStandardMaterial({
+                color: 0x4a3728,
+                roughness: 0.95
+            });
+            const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
+            trunk.position.y = height / 2;
+            trunk.castShadow = true;
+            treeGroup.add(trunk);
+            
+            const foliageMaterial = new THREE.MeshStandardMaterial({
+                color: 0x2d5016,
+                roughness: 0.9
+            });
+            
+            for (let i = 0; i < 3; i++) {
+                const foliageGeometry = new THREE.SphereGeometry(radius - i * 0.3, 8, 8);
+                const foliage = new THREE.Mesh(foliageGeometry, foliageMaterial);
+                foliage.position.y = height + radius * 0.5 + i * 0.5;
+                foliage.castShadow = true;
+                treeGroup.add(foliage);
+            }
+            
+            treeGroup.position.set(x, 0, z);
+            scene.add(treeGroup);
+        }
+        
+        function createBush(x, z, size) {
+            const bushGeometry = new THREE.SphereGeometry(size, 8, 8);
+            const bushMaterial = new THREE.MeshStandardMaterial({
+                color: 0x3d6e1f,
+                roughness: 0.9
+            });
+            const bush = new THREE.Mesh(bushGeometry, bushMaterial);
+            bush.position.set(x, size * 0.5, z);
+            bush.castShadow = true;
+            scene.add(bush);
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const time = Date.now() * 0.0001;
+            
+            solarPanels.forEach((panel, i) => {
+                panel.rotation.y = Math.sin(time + i * 0.5) * 0.02;
+            });
+            
+            renderer.render(scene, camera);
+        }
+        
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        init();
+    </script>
+</body>
+</html>
